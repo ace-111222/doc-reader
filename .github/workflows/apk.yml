@@ -1,0 +1,25 @@
+name: Buat APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter create --platforms=android --project-name pembaca_office .
+      - run: rm -f test/widget_test.dart
+      - run: flutter pub add office_viewer file_picker
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pembaca-office-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
