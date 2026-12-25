@@ -1,74 +1,85 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:office_viewer/office_viewer.dart';
+import 'package:flutter/services.dart';
 
-void main() {
-  runApp(const MaterialApp(title: 'Pembaca Office', home: Beranda()));
+import 'screens/favorites_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/recent_screen.dart';
+import 'screens/settings_screen.dart';
+import 'services/file_service.dart';
+import 'services/storage_service.dart';
+import 'theme/app_theme.dart';
+import 'viewers/document_viewer.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Store.i.load();
+  runApp(const DocReaderApp());
 }
 
-class Beranda extends StatelessWidget {
-  const Beranda({super.key});
-
-  Future<void> bukaFile(BuildContext context) async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf'],
-    );
-    final path = file?.path;
-    if (path == null || !context.mounted) return;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Lihat(path: path, nama: file!.name),
-      ),
-    );
-  }
+class DocReaderApp extends StatelessWidget {
+  const DocReaderApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pembaca Office')),
-      body: Center(
-        child: FilledButton.icon(
-          onPressed: () => bukaFile(context),
-          icon: const Icon(Icons.folder_open),
-          label: const Text('Buka file'),
-        ),
+    return ListenableBuilder(
+      listenable: Store.i,
+      builder: (context, _) => MaterialApp(
+        title: 'Doc Reader',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.terang(),
+        darkTheme: AppTheme.gelap(),
+        themeMode: Store.i.mode,
+        home: const Utama(),
       ),
     );
   }
 }
 
-class Lihat extends StatefulWidget {
-  const Lihat({super.key, required this.path, required this.nama});
-  final String path;
-  final String nama;
+class Utama extends StatefulWidget {
+  const Utama({super.key});
 
   @override
-  State<Lihat> createState() => _LihatState();
+  State<Utama> createState() => _UtamaState();
 }
 
-class _LihatState extends State<Lihat> {
-  final controller = OfficeDocumentController();
+class _UtamaState extends State<Utama> {
+  static const saluran = MethodChannel('buka_file');
+  int tab = 0;
 
   @override
   void initState() {
     super.initState();
-    controller.load(DocumentSource.file(widget.path));
+    // Menerima file dari WhatsApp atau Berkas
+    saluran.setMethodCallHandler((call) async {
+      if (call.method == 'fileBaru') await terima(call.arguments as Map);
+    });
+    saluran.invokeMapMethod<String, String>('fileAwal').then((data) {
+      if (data != null) terima(data);
+    });
   }
 
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
+  Future<void> terima(Map data) async {
+    final item = await FileService.impor(data['path'] as String, data['nama'] as String);
+    if (mounted) bukaDokumen(context, item);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.nama)),
-      body: OfficeDocumentView(controller: controller),
+      body: IndexedStack(
+        index: tab,
+        children: const [HomeScreen(), RecentScreen(), FavoritesScreen(), SettingsScreen()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home), label: 'Beranda'),
+          NavigationDestination(icon: Icon(Icons.history), label: 'Terbaru'),
+          NavigationDestination(icon: Icon(Icons.star_border), label: 'Favorit'),
+          NavigationDestination(icon: Icon(Icons.settings), label: 'Pengaturan'),
+        ],
+      ),
     );
   }
 }
